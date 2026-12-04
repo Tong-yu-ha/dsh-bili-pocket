@@ -112,6 +112,7 @@ export function apply(ctx, rawConfig) {
     if (!force && accountCache.value && Date.now() - accountCache.at < 5 * 60_000) return accountCache.value
     await ensureCookieFresh()
     const value = await client.account()
+    try { value.notification = await client.notificationSettings() } catch {}
     accountCache = { at: Date.now(), value }
     return value
   }

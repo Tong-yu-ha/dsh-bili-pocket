@@ -10,6 +10,7 @@ window.__ModuleLoader__.load({
       refresh: '刷新', save: '保存设置', saved: '设置已保存', account: 'B站账号', login: '扫码登录',
       logout: '退出登录', loginHint: '用手机 B站扫码并确认，二维码约 180 秒有效。',
       ownerUid: '主人 UID', dataDir: '数据目录（修改后重启）', notLogin: '尚未登录',
+      notificationLimited: 'B站账号没有开放“所有人 @ 提醒”，请在 B站消息设置中调整。',
       interaction: '互动控制', pause: '暂停互动', resume: '恢复互动', poll: '立即检查 @ / 私信',
       run: '刷一轮', keyword: '本次关键词（留空用关注方向）', running: '上一轮正在运行',
       switches: '互动方式', autoReplyOwner: '主人 @ 自动回答', autoReplyOthers: '参与观众回复与追聊',
@@ -29,6 +30,7 @@ window.__ModuleLoader__.load({
       refresh: 'Refresh', save: 'Save settings', saved: 'Settings saved', account: 'Bilibili account', login: 'Sign in with QR code',
       logout: 'Sign out', loginHint: 'Scan with the Bilibili mobile app. The code expires in about 180 seconds.',
       ownerUid: 'Owner UID', dataDir: 'Data directory (restart after changing)', notLogin: 'Not signed in',
+      notificationLimited: 'This Bilibili account is not accepting mentions from everyone. Check its message settings.',
       interaction: 'Interaction controls', pause: 'Pause interactions', resume: 'Resume interactions', poll: 'Check mentions and messages now',
       run: 'Run a round', keyword: 'Keyword for this round (optional)', running: 'The previous round is still running',
       switches: 'Interaction modes', autoReplyOwner: 'Reply to owner mentions', autoReplyOthers: 'Join replies and follow-ups',
@@ -179,6 +181,8 @@ window.__ModuleLoader__.load({
             h('div', { className: 'bp-row', key: 'who' }, [
               h('span', { className: 'bp-pill', key: 'pill' }, account ? `${account.name} · UID ${account.mid}` : t('notLogin')),
             ]),
+            account?.notification && (account.notification.setAt !== 0 || account.notification.msgNotify !== 1)
+              ? h('p', { className: 'bp-notice bp-error', key: 'notification-warning' }, t('notificationLimited')) : null,
             textField('ownerUid', t('ownerUid')),
             textField('dataDir', t('dataDir')),
             h('div', { className: 'bp-row', key: 'login-buttons' }, [
