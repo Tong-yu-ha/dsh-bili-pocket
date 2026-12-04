@@ -24,12 +24,6 @@ DSH 0.2.2-rc.3，Node.js 22 或更新版本。
 dsh plugin --profile desktop add github:Tong-yu-ha/dsh-bili-pocket
 ```
 
-### 本地源码
-
-```powershell
-dsh plugin --profile desktop add "link:<插件源码目录的绝对路径>"
-```
-
 安装后重启 DSH，打开 **设置 → 口袋鱼塘**。
 
 ## 第一次使用
