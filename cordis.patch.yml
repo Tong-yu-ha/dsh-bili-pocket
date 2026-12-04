@@ -1,0 +1,10 @@
+- insert:
+    - id: bili-pocket
+      name: dsh-bili-pocket
+      config:
+        enabled: true
+        autoReplyOwner: true
+        autoDiscuss: true
+        pollSeconds: 30
+        dailyDiscussionLimit: 10
+        perRoundDiscussionLimit: 3

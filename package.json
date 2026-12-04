@@ -1,0 +1,66 @@
+{
+  "name": "dsh-bili-pocket",
+  "version": "0.1.0",
+  "description": "口袋鱼塘：B站大肥鱼评论区伙伴。主人 @ 优先回答，看完视频参与讨论，支持私信遥控和完整互动记录。",
+  "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "bilibili", "comments", "agent-companion"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tong-yu-ha/dsh-bili-pocket.git"
+  },
+  "homepage": "https://github.com/Tong-yu-ha/dsh-bili-pocket#readme",
+  "bugs": {
+    "url": "https://github.com/Tong-yu-ha/dsh-bili-pocket/issues"
+  },
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib",
+    "locale",
+    "docs",
+    "scripts",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.3 <0.3.0-0",
+    "node": ">=22"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.3 <0.3.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.3 <0.3.0-0"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "qrcode": "^1.5.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-general"
+      ]
+    }
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && node scripts/check-manifest.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

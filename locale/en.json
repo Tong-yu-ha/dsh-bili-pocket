@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pocket Pond for Bilibili",
+    "description": "A Bilibili companion for DSH. Replies to the owner’s mentions with full thread context, joins substantive comment discussions after watching videos, follows up on replies, and accepts owner commands by private message. Keeps an auditable local interaction journal and stores Bilibili credentials in the DSH credential store."
+  }
+}

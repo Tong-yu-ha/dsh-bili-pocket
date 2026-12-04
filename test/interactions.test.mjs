@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { PocketStore } from '../lib/store.mjs'
+import { WriteGate } from '../lib/write-gate.mjs'
+import { InteractionService } from '../lib/interactions.mjs'
+
+function textModel(text) {
+  return {
+    llm: {
+      async *stream() {
+        yield { type: 'text-delta', index: 0, text }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    },
+    get() { return undefined },
+  }
+}
+
+async function fixture(reply = '这是根据楼层上下文给出的回答') {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-pocket-interaction-'))
+  const store = await new PocketStore(dir).init()
+  const sent = []
+  const client = {
+    async video() { return { aid: '100', bvid: 'BV1xx411c7XX', cid: '1', title: '测试视频', description: '简介', owner: 'UP' } },
+    async subtitles() { return { available: true, text: '真实字幕' } },
+    async commentThread() { return { root: { rpid: '11', message: '楼主问题', mid: '8', name: '主人' }, replies: [] } },
+    async postComment(input) { sent.push(input); return { rpid_str: '99' } },
+    async getCredentials() { return { sessdata: 's', biliJct: 'c', deviceId: 'fixed' } },
+  }
+  const config = {
+    ownerUid: '8', autoReplyOwner: true, autoReplyOthers: true, maxCommentChars: 500,
+    dailyDiscussionLimit: 10, writeCooldownSeconds: 0, persona: '简洁回答', provider: 'mock', model: 'mock',
+  }
+  const writeGate = new WriteGate({ client, store, getConfig: () => config })
+  const service = new InteractionService({
+    ctx: textModel(reply), client, store, writeGate, getConfig: () => config,
+    getAccount: async () => ({ mid: '9', name: '大肥鱼' }),
+  })
+  return { dir, store, sent, service }
+}
+
+test('主人 @ 生成回答并发送到正确楼层，重复事件不重复写', async () => {
+  const { dir, store, sent, service } = await fixture()
+  const event = {
+    id: 'at:1', kind: 'at', mid: '8', name: '主人', message: '这个怎么理解？',
+    aid: '100', bvid: 'BV1xx411c7XX', rpid: '22', root: '11', parent: '22', businessId: 1,
+  }
+  const first = await service.handleCommentEvent(event, { mid: '9', name: '大肥鱼' })
+  const second = await service.handleCommentEvent(event, { mid: '9', name: '大肥鱼' })
+  assert.equal(first.ok, true)
+  assert.equal(second.already, true)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].root, '11')
+  assert.equal(sent[0].parent, '22')
+  assert.equal(store.snapshot().daily.ownerReplies, 1)
+  assert.equal(store.snapshot().seenEvents['at:1'].status, 'duplicate')
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('主人私信暂停与恢复有真实回执', async () => {
+  const { dir, store, service } = await fixture()
+  const replies = []
+  service.sendDm = async (_target, text) => { replies.push(text); return [] }
+  const base = { kind: 'dm', talkerId: '8', mid: '8', withdrawn: false }
+  await service.handlePrivateMessage({ ...base, id: 'dm:8:1', message: '暂停互动' }, { mid: '9', name: '大肥鱼' })
+  assert.equal(store.snapshot().paused, true)
+  await service.handlePrivateMessage({ ...base, id: 'dm:8:2', message: '恢复互动' }, { mid: '9', name: '大肥鱼' })
+  assert.equal(store.snapshot().paused, false)
+  assert.equal(replies.length, 2)
+  assert.match(replies[0], /已暂停/)
+  assert.match(replies[1], /已恢复/)
+  await fs.rm(dir, { recursive: true, force: true })
+})
