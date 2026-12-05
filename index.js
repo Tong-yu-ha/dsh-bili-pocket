@@ -344,6 +344,11 @@ export function apply(ctx, rawConfig) {
       accountCache = { at: 0, value: null }
       return sendJson(res, 200, { ok: true })
     }
+    if (req.method === 'GET' && url.pathname === '/api/bili-pocket/icon.png') {
+      const bytes = await fs.readFile(new URL('./icon.png', import.meta.url))
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-cache' })
+      return res.end(bytes)
+    }
     return sendJson(res, 404, { ok: false, error: 'unknown route' })
   }
 

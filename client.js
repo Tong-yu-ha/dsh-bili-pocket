@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
     const CSS = `
       .bp{max-width:1100px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:16px;color:inherit}
       .bp-head{display:flex;align-items:center;gap:12px}.bp-head h2{margin:0;font-size:22px}.bp-head p{margin:4px 0 0;opacity:.65}
+      .bp-icon{border-radius:22%;object-fit:cover;flex:none;display:block}
       .bp-head-actions{margin-left:auto;display:flex;gap:8px;flex-shrink:0}.bp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
       .bp-card{border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:16px;padding:16px;background:color-mix(in srgb,currentColor 3%,transparent)}
       .bp-card h3{margin:0 0 12px;font-size:15px}.bp-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
@@ -75,13 +76,10 @@ window.__ModuleLoader__.load({
     }
 
     function FishIcon({ size = 28 }) {
-      return h('svg', { width: size, height: size, viewBox: '0 0 64 64', 'aria-hidden': true }, [
-        h('rect', { key: 'bg', x: 2, y: 2, width: 60, height: 60, rx: 16, fill: '#17253f' }),
-        h('path', { key: 'body', d: 'M10 33c0-13 11-22 26-22 13 0 22 8 22 18 0 6-3 10-8 12 4 2 6 5 6 9 0 8-10 12-20 10C24 59 14 53 11 44c-1-3-1-7-1-11z', fill: '#55bffa' }),
-        h('circle', { key: 'e1', cx: 28, cy: 29, r: 2.6, fill: '#17253f' }),
-        h('circle', { key: 'e2', cx: 43, cy: 29, r: 2.6, fill: '#17253f' }),
-        h('path', { key: 'smile', d: 'M31 38c4 3 8 3 12 0', fill: 'none', stroke: '#17253f', strokeWidth: 2.4, strokeLinecap: 'round' }),
-      ])
+      return h('img', {
+        className: 'bp-icon', src: '/api/bili-pocket/icon.png', width: size, height: size,
+        alt: '', 'aria-hidden': true, draggable: false,
+      })
     }
 
     function Panel({ t }) {
@@ -166,7 +164,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'bp' }, [
         h('style', { key: 'css' }, CSS),
         h('div', { className: 'bp-head', key: 'head' }, [
-          h(FishIcon, { key: 'icon' }),
+          h(FishIcon, { key: 'icon', size: 40 }),
           h('div', { key: 'title' }, [h('h2', { key: 'h' }, t('title')), h('p', { key: 'p' }, t('subtitle'))]),
           h('div', { className: 'bp-head-actions', key: 'actions' }, [
             h('button', { key: 'refresh', type: 'button', onClick: refresh }, t('refresh')),

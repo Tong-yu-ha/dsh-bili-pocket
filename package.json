@@ -4,6 +4,7 @@
   "description": "口袋鱼塘：B站大肥鱼评论区伙伴。主人 @ 优先回答，看完视频参与讨论，支持私信遥控和完整互动记录。",
   "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "bilibili", "comments", "agent-companion"],
   "license": "MIT",
+  "icon": "./icon.png",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Tong-yu-ha/dsh-bili-pocket.git"
@@ -18,7 +19,7 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
+    "./icon": "./icon.png",
     "./package.json": "./package.json"
   },
   "files": [
@@ -30,6 +31,7 @@
     "docs",
     "scripts",
     "icon.svg",
+    "icon.png",
     "README.md",
     "LICENSE"
   ],
