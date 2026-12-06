@@ -164,3 +164,16 @@ test('首页还有更老分页且有未见事件时继续翻页合并', async ()
   assert.equal(call, 2)
   await fs.rm(dir, { recursive: true, force: true })
 })
+
+test('主人问 @ 时把真实通知内容喂给私信模型', async () => {
+  const { dir, service } = await fixture()
+  service.client.request = async () => ({
+    items: [rawAt('401', 51, '@大肥鱼 这条你看了吗')],
+    cursor: { id: '9', time: 9, is_end: true },
+  })
+  const context = await service.recentMentionContext()
+  assert.match(context, /rpid 51/)
+  assert.match(context, /BV1xx411c7XX/)
+  assert.match(context, /这条你看了吗/)
+  await fs.rm(dir, { recursive: true, force: true })
+})
