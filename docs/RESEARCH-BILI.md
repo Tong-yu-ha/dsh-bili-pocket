@@ -13,10 +13,11 @@
 
 ## @ 与回复
 
-- `GET https://api.bilibili.com/x/msgfeed/at`：游标 `id + at_time`。
-- `GET https://api.bilibili.com/x/msgfeed/reply`：游标 `id + reply_time`。
-- 条目字段：`user.mid/nickname`、`business_id`（视频=1）、`subject_id`（aid）、`root_id`、`source_id`（当前 rpid）、`source_content`、`uri`。
-- 回复定位：`parent=source_id`；root 优先 root_id，顶层则 root=parent=source_id。
+- `GET https://api.bilibili.com/x/msgfeed/at`：最新在前；游标 `id + at_time` 只能「往更老翻」，把到底游标再拿去请求会返回空页、cursor 变 `0/0`，越翻越空。
+- `GET https://api.bilibili.com/x/msgfeed/reply`：同上，游标 `id + reply_time`。
+- **条目是嵌套形状**：顶层只有 `id`、`user.mid/nickname`、`at_time`（reply 用 `reply_time`），评论坐标全在 `item` 里 —— `item.subject_id`（aid）、`item.root_id`、`item.source_id`（当前 rpid）、`item.source_content`、`item.target_reply_content`、`item.uri`。按扁平字段读会一条都匹配不到。
+- 增量策略：每轮拉最新一页（不带游标），靠 `kind:id` 去重；持久化游标做增量会漏掉插在列表顶部的新消息。
+- 回复定位：`parent=source_id`；root 优先 `item.root_id`，`root_id=0` 表示一级评论，此时 root=parent=source_id。
 - 首次只建基线；按 kind:id 与 rpid 去重；同秒多条不能只靠时间。
 
 ## 私信

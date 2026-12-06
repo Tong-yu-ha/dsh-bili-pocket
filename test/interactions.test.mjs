@@ -74,3 +74,56 @@ test('主人私信暂停与恢复有真实回执', async () => {
   assert.match(replies[1], /已恢复/)
   await fs.rm(dir, { recursive: true, force: true })
 })
+
+function rawAt(id, sourceId, content, { subjectId = 100, rootId = 0 } = {}) {
+  return {
+    id, at_time: 9, user: { mid: 8, nickname: '主人' },
+    item: {
+      type: 'reply', business: '评论', business_id: 1, subject_id: subjectId,
+      root_id: rootId, target_id: 0, source_id: sourceId, source_content: content,
+      uri: 'https://www.bilibili.com/video/BV1xx411c7XX',
+    },
+  }
+}
+
+test('@ 通知每轮拉最新页：基线不回复，新事件只处理一次', async () => {
+  const { dir, store, sent, service } = await fixture()
+  const account = { mid: '9', name: '大肥鱼' }
+  const baseline = {
+    items: [rawAt('101', 22, '@大肥鱼 这个怎么理解？')],
+    cursor: { id: '9', time: 9, isEnd: true },
+  }
+  service.client.request = async () => baseline
+  assert.equal(await service.processCommentFeed('at', account), 0)
+  assert.equal(store.snapshot().seenEvents['at:101'].status, 'baseline')
+  assert.equal(store.snapshot().lastPoll.baselines.at, true)
+  assert.equal(sent.length, 0)
+
+  assert.equal(await service.processCommentFeed('at', account), 0)
+  assert.equal(sent.length, 0)
+
+  const fresh = {
+    items: [rawAt('102', 23, '@大肥鱼 再问一句'), rawAt('101', 22, '@大肥鱼 这个怎么理解？')],
+    cursor: { id: '9', time: 9, isEnd: true },
+  }
+  service.client.request = async () => fresh
+  assert.equal(await service.processCommentFeed('at', account), 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].parent, '23')
+  assert.equal(store.snapshot().seenEvents['at:102'].status, 'sent')
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('基线标志与历史事件不同步时重走基线，不回放旧 @', async () => {
+  const { dir, store, sent, service } = await fixture()
+  const account = { mid: '9', name: '大肥鱼' }
+  await store.update(state => { state.lastPoll.baselines = { at: true, reply: true } })
+  service.client.request = async () => ({
+    items: [rawAt('201', 31, '@大肥鱼 旧问题')],
+    cursor: { id: '9', time: 9, isEnd: true },
+  })
+  assert.equal(await service.processCommentFeed('at', account), 0)
+  assert.equal(sent.length, 0)
+  assert.equal(store.snapshot().seenEvents['at:201'].status, 'baseline')
+  await fs.rm(dir, { recursive: true, force: true })
+})
