@@ -1,6 +1,6 @@
 {
   "name": "dsh-bili-pocket",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "口袋鱼塘：B站大肥鱼评论区伙伴。主人 @ 优先回答，看完视频参与讨论，支持私信遥控和完整互动记录。",
   "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "bilibili", "comments", "agent-companion"],
   "license": "MIT",

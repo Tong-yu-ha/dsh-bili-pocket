@@ -127,3 +127,40 @@ test('基线标志与历史事件不同步时重走基线，不回放旧 @', asy
   assert.equal(store.snapshot().seenEvents['at:201'].status, 'baseline')
   await fs.rm(dir, { recursive: true, force: true })
 })
+
+test('通知条目解析率为零时告警，且当天只报一次', async () => {
+  const { dir, store, service } = await fixture()
+  const dms = []
+  service.sendDm = async (_target, text) => { dms.push(text); return [] }
+  const broken = {
+    items: [{ id: '1', user: { mid: 8, nickname: '主人' }, at_time: 9, item: { type: 'reply' } }],
+    cursor: { id: '9', time: 9, is_end: true },
+  }
+  service.client.request = async () => broken
+  await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' })
+  assert.equal(dms.length, 1)
+  assert.match(dms[0], /1 条/)
+  assert.equal(store.snapshot().lastPoll.parseWarnDay.length, 10)
+  await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' })
+  assert.equal(dms.length, 1)
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('首页还有更老分页且有未见事件时继续翻页合并', async () => {
+  const { dir, store, sent, service } = await fixture()
+  await store.update(state => {
+    state.lastPoll.baselines = { at: true, reply: true }
+    state.seenEvents['at:old'] = { at: 1, status: 'baseline' }
+  })
+  const pages = [
+    { items: [rawAt('301', 41, '@大肥鱼 新问题')], cursor: { id: 'p1', time: 1, is_end: false } },
+    { items: [rawAt('302', 42, '@大肥鱼 更早的问题')], cursor: { id: 'p2', time: 2, is_end: true } },
+  ]
+  let call = 0
+  service.client.request = async () => pages[call++]
+  const handled = await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' })
+  assert.equal(handled, 2)
+  assert.equal(sent.length, 2)
+  assert.equal(call, 2)
+  await fs.rm(dir, { recursive: true, force: true })
+})
