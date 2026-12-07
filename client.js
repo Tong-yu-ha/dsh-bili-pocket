@@ -15,8 +15,9 @@ window.__ModuleLoader__.load({
       run: '刷一轮', keyword: '本次关键词（留空用关注方向）', running: '上一轮正在运行',
       switches: '互动方式', autoReplyOwner: '主人 @ 自动回答', autoReplyOthers: '参与观众回复与追聊',
       autoDiscuss: '看完视频主动参与讨论', privateControl: '主人私信遥控', allowTopLevel: '允许发表新评论',
+      backfill: '补回历史 @（处理完请关）',
       autoRun: '定时自动刷视频', numbers: '频率与额度', pollSeconds: '通知轮询秒数',
-      dailyLimit: '每日主动讨论上限', perRound: '每轮讨论上限', runMinutes: '自动刷间隔（分钟）',
+      dailyLimit: '每日主动讨论上限', perRound: '每轮讨论上限', perRoundComment: '每轮补回评论上限', runMinutes: '自动刷间隔（分钟）',
       model: '模型线路', provider: 'Provider（留空跟随 DSH 默认）', modelId: 'Model（留空跟随默认）',
       keywords: '关注关键词（一行一个）', persona: '大肥鱼人设', journal: '最近互动记录',
       report: '今日日报', empty: '暂无内容', loading: '正在读取…', error: '操作失败',
@@ -35,8 +36,9 @@ window.__ModuleLoader__.load({
       run: 'Run a round', keyword: 'Keyword for this round (optional)', running: 'The previous round is still running',
       switches: 'Interaction modes', autoReplyOwner: 'Reply to owner mentions', autoReplyOthers: 'Join replies and follow-ups',
       autoDiscuss: 'Join discussions after watching', privateControl: 'Owner private-message controls', allowTopLevel: 'Allow new top-level comments',
+      backfill: 'Backfill old mentions (turn off when done)',
       autoRun: 'Run automatically', numbers: 'Frequency and limits', pollSeconds: 'Polling interval in seconds',
-      dailyLimit: 'Daily discussion limit', perRound: 'Discussion limit per round', runMinutes: 'Automatic interval in minutes',
+      dailyLimit: 'Daily discussion limit', perRound: 'Discussion limit per round', perRoundComment: 'Backfill comments per round', runMinutes: 'Automatic interval in minutes',
       model: 'Model route', provider: 'Provider (blank uses DSH default)', modelId: 'Model (blank uses default)',
       keywords: 'Keywords (one per line)', persona: 'Companion persona', journal: 'Recent interactions',
       report: 'Today’s report', empty: 'Nothing here yet', loading: 'Loading…', error: 'Action failed',
@@ -153,7 +155,7 @@ window.__ModuleLoader__.load({
       }
       async function save() {
         const next = { ...draft }
-        for (const key of ['pollSeconds', 'dailyDiscussionLimit', 'perRoundDiscussionLimit', 'autoRunMinutes', 'writeCooldownSeconds', 'searchVideoLimit', 'maxCommentChars']) {
+        for (const key of ['pollSeconds', 'dailyDiscussionLimit', 'perRoundDiscussionLimit', 'perRoundCommentLimit', 'autoRunMinutes', 'writeCooldownSeconds', 'searchVideoLimit', 'maxCommentChars']) {
           next[key] = Math.round(Number(next[key]))
         }
         await action(() => api('config', { method: 'POST', body: JSON.stringify(next) }), t('saved'))
@@ -213,11 +215,12 @@ window.__ModuleLoader__.load({
             toggle('enabled', t('enabled')), toggle('autoReplyOwner', t('autoReplyOwner')), toggle('autoReplyOthers', t('autoReplyOthers')),
             toggle('autoDiscuss', t('autoDiscuss')), toggle('privateControl', t('privateControl')),
             toggle('allowTopLevel', t('allowTopLevel')), toggle('autoRun', t('autoRun')),
+            toggle('backfillAtBaseline', t('backfill')),
           ]),
           h('section', { className: 'bp-card', key: 'numbers' }, [
             h('h3', { key: 'h' }, t('numbers')),
             numberField('pollSeconds', t('pollSeconds')), numberField('dailyDiscussionLimit', t('dailyLimit')),
-            numberField('perRoundDiscussionLimit', t('perRound')), numberField('autoRunMinutes', t('runMinutes')),
+            numberField('perRoundDiscussionLimit', t('perRound')), numberField('perRoundCommentLimit', t('perRoundComment')), numberField('autoRunMinutes', t('runMinutes')),
           ]),
           h('section', { className: 'bp-card', key: 'model' }, [
             h('h3', { key: 'h' }, t('model')),
