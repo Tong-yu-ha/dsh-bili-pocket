@@ -157,11 +157,13 @@ test('首页还有更老分页且有未见事件时继续翻页合并', async ()
     { items: [rawAt('302', 42, '@大肥鱼 更早的问题')], cursor: { id: 'p2', time: 2, is_end: true } },
   ]
   let call = 0
-  service.client.request = async () => pages[call++]
+  service.client.request = async () => pages[call++ % pages.length]
   const handled = await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' })
-  assert.equal(handled, 2)
-  assert.equal(sent.length, 2)
+  assert.equal(handled, 1)
+  assert.equal(sent.length, 1)
   assert.equal(call, 2)
+  assert.equal(await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' }), 1)
+  assert.equal(sent.length, 2)
   await fs.rm(dir, { recursive: true, force: true })
 })
 
@@ -175,5 +177,54 @@ test('主人问 @ 时把真实通知内容喂给私信模型', async () => {
   assert.match(context, /rpid 51/)
   assert.match(context, /BV1xx411c7XX/)
   assert.match(context, /这条你看了吗/)
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('每轮最多处理一条 @，其余留到下一轮', async () => {
+  const { dir, store, sent, service } = await fixture()
+  await store.update(state => {
+    state.lastPoll.baselines = { at: true, reply: true }
+    state.seenEvents['at:old'] = { at: 1, status: 'baseline' }
+  })
+  service.client.request = async () => ({
+    items: [rawAt('601', 61, '@大肥鱼 第一条'), rawAt('602', 62, '@大肥鱼 第二条')],
+    cursor: { id: '9', time: 9, is_end: true },
+  })
+  assert.equal(await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' }), 1)
+  assert.equal(sent.length, 1)
+  assert.equal(await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' }), 1)
+  assert.equal(sent.length, 2)
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('backfillAtBaseline 打开时历史 baseline 会被补回', async () => {
+  const { dir, store, sent, service } = await fixture()
+  const base = service.getConfig()
+  service.getConfig = () => ({ ...base, backfillAtBaseline: true })
+  await store.update(state => {
+    state.lastPoll.baselines = { at: true, reply: true }
+    state.seenEvents['at:701'] = { at: 1, status: 'baseline' }
+  })
+  service.client.request = async () => ({
+    items: [rawAt('701', 71, '@大肥鱼 旧问题')],
+    cursor: { id: '9', time: 9, is_end: true },
+  })
+  assert.equal(await service.processCommentFeed('at', { mid: '9', name: '大肥鱼' }), 1)
+  assert.equal(sent.length, 1)
+  assert.equal(store.snapshot().seenEvents['at:701'].status, 'sent')
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('私信提到 BV 时注入真实视频与字幕上下文', async () => {
+  const { dir, service } = await fixture()
+  const context = await service.videoContextFor('看看 BV1xx411c7XX 讲了什么')
+  assert.match(context, /测试视频/)
+  assert.match(context, /真实字幕/)
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('私信没提视频时不去拉视频上下文', async () => {
+  const { dir, service } = await fixture()
+  assert.equal(await service.videoContextFor('今天吃了吗'), '')
   await fs.rm(dir, { recursive: true, force: true })
 })
