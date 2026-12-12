@@ -67,8 +67,11 @@ test('主人私信暂停与恢复有真实回执', async () => {
   const base = { kind: 'dm', talkerId: '8', mid: '8', withdrawn: false }
   await service.handlePrivateMessage({ ...base, id: 'dm:8:1', message: '暂停互动' }, { mid: '9', name: '大肥鱼' })
   assert.equal(store.snapshot().paused, true)
+  await store.update(state => { state.writeFailures = { count: 5, lastCode: 'BILI_137014', lastAt: Date.now(), notified: true }; state.pausedReason = 'write-failures' })
   await service.handlePrivateMessage({ ...base, id: 'dm:8:2', message: '恢复互动' }, { mid: '9', name: '大肥鱼' })
   assert.equal(store.snapshot().paused, false)
+  assert.equal(store.snapshot().writeFailures.count, 0)
+  assert.equal(store.snapshot().pausedReason, '')
   assert.equal(replies.length, 2)
   assert.match(replies[0], /已暂停/)
   assert.match(replies[1], /已恢复/)

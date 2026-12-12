@@ -230,7 +230,7 @@ export function apply(ctx, rawConfig) {
     const dataDir = getConfig().dataDir || defaultDataDir()
     store = await new PocketStore(dataDir).init()
     client = new BiliClient({ getCredentials })
-    writeGate = new WriteGate({ client, store, getConfig })
+    writeGate = new WriteGate({ client, store, getConfig, notifyOwner: text => interactions?.notifyOwnerText(text) })
     interactions = new InteractionService({ ctx, client, store, writeGate, getConfig, getAccount })
     runner = new DiscussionRunner({
       ctx, client, store, writeGate, getConfig, getAccount,
