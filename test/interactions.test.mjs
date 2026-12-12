@@ -228,3 +228,32 @@ test('私信没提视频时不去拉视频上下文', async () => {
   assert.equal(await service.videoContextFor('今天吃了吗'), '')
   await fs.rm(dir, { recursive: true, force: true })
 })
+
+test('楼中楼里没 @ 的回复不会因 number/string 混用被判成 other-thread', async () => {
+  const { dir, store, sent, service } = await fixture()
+  const account = { mid: '9', name: '大肥鱼' }
+  await store.update(state => {
+    state.sentComments = {
+      'comment:rpid:4444': {
+        status: 'sent', at: Date.now(), aid: '100', root: '4444',
+        result: { rpid_str: '5555' }, video: { bvid: 'BV1xx411c7XX' },
+      },
+    }
+    state.lastPoll.watchBaselines = { 'thread:4444': true }
+    state.seenVideos = {}
+  })
+  // B站 楼中楼接口把 rpid/root/parent 返回成 number
+  service.client.commentThread = async () => ({
+    root: { rpid: 4444, root: 0, parent: 0, message: '楼主', mid: 8, name: '主人', ctime: 1 },
+    replies: [
+      { rpid: 5555, root: 4444, parent: 4444, message: '我自己的回复', mid: 9, name: '大肥鱼', ctime: 2 },
+      { rpid: 6666, root: 4444, parent: 5555, message: '主人追一句，没 @', mid: 8, name: '主人', ctime: 3 },
+    ],
+  })
+  assert.equal(await service.processWatchlist(account), 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].parent, '6666')
+  assert.equal(sent[0].root, '4444')
+  assert.equal(store.snapshot().seenEvents['watch:6666'].status, 'sent')
+  await fs.rm(dir, { recursive: true, force: true })
+})

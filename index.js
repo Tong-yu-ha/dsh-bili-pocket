@@ -9,7 +9,7 @@ import { WriteGate } from './lib/write-gate.mjs'
 import { InteractionService } from './lib/interactions.mjs'
 import { DiscussionRunner } from './lib/discussion.mjs'
 import { listModelRoutes } from './lib/model.mjs'
-import { commentsLatest, subtitlesWbi } from './lib/bili-feed.mjs'
+import { commentsLatest, subtitlesWbi, notificationPage, privateSessions, privateMessages } from './lib/bili-feed.mjs'
 import { refreshBiliCookie } from './lib/cookie-refresh.mjs'
 
 const hostDeps = await loadHostDeps()
@@ -45,6 +45,107 @@ function sendJson(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(value))
 }
+
+// 收件箱页面：不依赖 DSH 客户端渲染，插件自己托管，端口跟着 DSH 走。
+const INBOX_HTML = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>B站收件箱 · 大肥鱼</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e6ea;--text:#1d2129;--dim:#86909c;--blue:#3478f6;--mine:#e8f1ff}
+*{box-sizing:border-box}body{margin:0;font:14px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header b{font-size:16px}header .dim{color:var(--dim);font-size:12px}header button{margin-left:auto}
+main{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;gap:0;height:calc(100vh - 56px)}
+aside{overflow:auto;background:var(--card)}#sessions{border-right:1px solid var(--line)}#alerts{border-left:1px solid var(--line)}
+#chat{display:flex;flex-direction:column;min-width:0}
+#thread{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.msg{max-width:78%;padding:9px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+.msg.mine{align-self:flex-end;background:var(--mine);border-color:#cfe0ff}
+.msg .meta{display:block;font-size:11px;color:var(--dim);margin-bottom:3px}
+form{display:flex;gap:8px;padding:10px;background:var(--card);border-top:1px solid var(--line)}
+form input{flex:1;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit}
+form input:focus{outline:none;border-color:var(--blue)}
+button{padding:7px 13px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font:inherit}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.item{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:hover{background:#f2f5fa}.item.active{background:#eef4ff}
+.item .t{display:flex;justify-content:space-between;gap:8px}
+.item .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .sub{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{background:#f53f3f;color:#fff;border-radius:9px;padding:0 7px;font-size:11px;line-height:18px;height:18px}
+.pane{padding:10px 12px}.pane h3{margin:6px 0 8px;font-size:13px;color:var(--dim);font-weight:600}
+.alert{padding:8px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.alert .who{font-weight:600}.alert .body{white-space:pre-wrap;word-break:break-word;margin-top:2px}
+.empty{color:var(--dim);padding:24px 12px;text-align:center}
+</style></head>
+<body>
+<header>
+  <b id="acct">B站收件箱</b><span class="dim" id="stats"></span>
+  <button onclick="load()">刷新</button>
+</header>
+<main>
+  <aside id="sessions"></aside>
+  <section id="chat">
+    <div id="thread"><div class="empty">从左边选一个会话</div></div>
+    <form id="sendForm"><input id="input" placeholder="给这个会话发私信…" autocomplete="off"><button class="primary">发送</button></form>
+  </section>
+  <aside id="alerts"><div class="pane"><h3>@ 我</h3><div id="atList"></div></div><div class="pane"><h3>回复我</h3><div id="replyList"></div></div><div class="pane"><h3>我发出的</h3><div id="sentList"></div></div></aside>
+</main>
+<script>
+const api = (p, o) => fetch('/api/bili-pocket' + p, o).then(r => r.json())
+let current = ''
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const when = t => { const n = Number(t); if (!n) return ''; const d = new Date(n * 1000); if (Number.isNaN(d.getTime())) return ''; return (d.getMonth()+1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') }
+
+async function load () {
+  try {
+    const d = await api('/inbox')
+    document.getElementById('acct').textContent = d.account?.name || 'B站收件箱'
+    document.getElementById('stats').textContent = '私信会话 ' + (d.dms||[]).length + ' · @ ' + (d.at||[]).length + ' · 回复 ' + (d.reply||[]).length + ' · 我发出 ' + (d.sent||[]).length
+    document.getElementById('sessions').innerHTML = (d.dms||[]).map(s =>
+      '<div class="item' + (s.talkerId===current?' active':'') + '" data-talker="' + s.talkerId + '" onclick="open(\\'' + s.talkerId + '\\')">' +
+        '<div class="t"><span class="name">' + esc(s.name || s.talkerId) + '</span>' + (s.unread ? '<span class="badge">' + s.unread + '</span>' : '') + '</div>' +
+        '<div class="sub">' + (s.name ? esc(s.talkerId) + ' · ' : '') + when(s.timestamp) + '</div></div>').join('') || '<div class="empty">没有私信会话</div>'
+    const alerts = (list, showVideo) => (list||[]).map(e =>
+      '<div class="alert"><span class="who">' + esc(e.name || e.mid) + '</span> <span class="dim">' + when(e.timestamp) + (showVideo && e.bvid ? ' · ' + esc(e.bvid) : '') + '</span>' +
+      '<div class="body">' + esc(e.message || e.targetContent) + '</div>' +
+      (e.myReply ? '<div class="body" style="color:#3478f6">我回：' + esc(e.myReply) + '</div>' : '') + '</div>').join('') || '<div class="empty" style="padding:8px 0">无</div>'
+    document.getElementById('atList').innerHTML = alerts(d.at, true)
+    document.getElementById('replyList').innerHTML = alerts(d.reply, true)
+    document.getElementById('sentList').innerHTML = (d.sent||[]).map(x =>
+      '<div class="alert"><span class="dim">' + x.when + '</span><div class="body">' + esc(x.message) + '</div></div>').join('') || '<div class="empty" style="padding:8px 0">无</div>'
+  } catch (e) {
+    document.getElementById('stats').textContent = '读取失败：' + e.message
+  }
+}
+
+async function open (talker) {
+  current = talker
+  document.getElementById('thread').innerHTML = '<div class="empty">加载中…</div>'
+  const d = await api('/thread?talker=' + encodeURIComponent(talker))
+  const items = d.messages || []
+  document.getElementById('thread').innerHTML = items.length ? items.map(m => {
+    const mine = String(m.mid) === String(d.selfMid || '')
+    return '<div class="msg' + (mine?' mine':'') + '"><span class="meta">' + (mine?'我':('对方 ' + (m.mid||''))) + ' · ' + when(m.timestamp) + '</span>' + esc(m.message) + '</div>'
+  }).join('') : '<div class="empty">这个会话还没有能读到的消息</div>'
+  document.getElementById('thread').scrollTop = 1e9
+  document.querySelectorAll('#sessions .item').forEach(el => el.classList.toggle('active', el.dataset.talker === talker))
+}
+
+document.getElementById('sendForm').onsubmit = async e => {
+  e.preventDefault()
+  const input = document.getElementById('input')
+  const text = input.value.trim()
+  if (!text || !current) return
+  input.value = ''
+  const r = await api('/send-private', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({ talker: current, text }) })
+  if (!r.ok) { alert('发送失败：' + (r.error || '未知')); input.value = text; return }
+  await open(current)
+}
+
+load()
+setInterval(load, 30000)
+</script></body></html>`
 
 export function apply(ctx, rawConfig) {
   let disposed = false
@@ -274,6 +375,53 @@ export function apply(ctx, rawConfig) {
     }
   }
 
+  // 镜像：把 B站 上已经发生的私信与评论互动原样摆出来，只读不改。
+  async function mirrorSnapshot() {
+    await ready
+    let account = null
+    try { account = await getAccount() } catch {}
+    let dms = []
+    try { dms = await privateSessions(client) } catch (error) { log(`私信会话读取失败：${error.message}`, 'warn') }
+    let at = []
+    let reply = []
+    try { at = (await notificationPage(client, 'at')).items } catch {}
+    try { reply = (await notificationPage(client, 'reply')).items } catch {}
+    const sent = Object.entries(store.snapshot().sentComments || {})
+      .filter(([, v]) => v.status === 'sent' && v.message)
+      .map(([key, v]) => ({
+        key, at: v.at || 0, message: String(v.message), kind: v.kind || '',
+        rpid: String(v.result?.rpid_str ?? v.result?.rpid ?? ''),
+        bvid: v.video?.bvid || '', aid: v.aid || '',
+        when: new Date(v.at || 0).toLocaleString('zh-CN', { hour12: false }),
+      }))
+      .sort((a, b) => b.at - a.at).slice(0, 60)
+    // 会话/通知里只有 UID，昵称从已识别事件的 name 里借；顺便把「我回的那句」贴回原通知上。
+    const seen = store.snapshot().seenEvents || {}
+    const nameOf = new Map()
+    for (const row of Object.values(seen)) {
+      const ev = row?.event
+      if (ev?.mid && ev?.name) nameOf.set(String(ev.mid), ev.name)
+    }
+    const withReply = (list) => list.map(item => {
+      const row = seen[item.id]
+      return { ...item, myReply: row?.message || '', myRpid: row?.result?.rpid_str || row?.result?.rpid || '' }
+    })
+    return {
+      ok: true, account: account ? { mid: account.mid, name: account.name } : null,
+      selfMid: account?.mid || '',
+      dms: dms.map(s => ({ ...s, timestamp: Number(s.timestamp) || 0, name: nameOf.get(String(s.talkerId)) || '' })),
+      at: withReply(at), reply: withReply(reply), sent,
+      daily: store.snapshot().daily, paused: store.snapshot().paused,
+    }
+  }
+
+  async function threadMessages(talkerId) {
+    await ready
+    const account = await getAccount()
+    const messages = await privateMessages(client, talkerId, { size: 50 })
+    return { ok: true, talker: talkerId, selfMid: account.mid, messages }
+  }
+
   async function saveConfig(patch) {
     const clean = {}
     for (const key of Object.keys(DEFAULTS)) if (key in patch) clean[key] = patch[key]
@@ -290,6 +438,23 @@ export function apply(ctx, rawConfig) {
     const url = new URL(req.url, 'http://127.0.0.1')
     await ready
     if (req.method === 'GET' && url.pathname === '/api/bili-pocket/status') return sendJson(res, 200, await status())
+    if (req.method === 'GET' && url.pathname === '/api/bili-pocket/inbox') return sendJson(res, 200, await mirrorSnapshot())
+    if (req.method === 'GET' && url.pathname === '/api/bili-pocket/thread') {
+      const talker = String(url.searchParams.get('talker') || '').replace(/[^0-9]/g, '')
+      if (!talker) return sendJson(res, 400, { ok: false, error: '缺少 talker' })
+      return sendJson(res, 200, await threadMessages(talker))
+    }
+    if (req.method === 'POST' && url.pathname === '/api/bili-pocket/send-private') {
+      const body = await readBody(req)
+      const talker = String(body.talker || '').replace(/[^0-9]/g, '')
+      const text = String(body.text || '').trim()
+      if (!talker || !text) return sendJson(res, 400, { ok: false, error: 'talker 或正文为空' })
+      return sendJson(res, 200, { ok: true, result: await interactions.sendDm(talker, text) })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/bili-pocket/ui') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+      return res.end(INBOX_HTML)
+    }
     if (req.method === 'GET' && url.pathname === '/api/bili-pocket/journal') {
       return sendJson(res, 200, { ok: true, items: await store.readJournal(Math.min(200, Number(url.searchParams.get('limit')) || 80)) })
     }
